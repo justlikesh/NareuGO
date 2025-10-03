@@ -416,7 +416,7 @@ class RobotStatusHandler(BaseHTTPRequestHandler):
 
             # 설명: 판매자가 물건을 넣을 수 있도록 사물함 문을 엽니다.
             nav_s.get_logger().info("🚪 판매자 픽업을 위해 사물함 문을 엽니다.")
-            nav_s.control_storage_door('open')
+            nav_s.control_storage_door('open_empty')  # 빈 상태로 부드럽게 열기
 
             # [4] 웹에 픽업 도착 알림 POST 요청 전송 및 대기 상태로 전환
             # delivery_id 값 확인 및 로깅
@@ -1123,9 +1123,14 @@ class RobotDeliveryServer(QuickRoomNav):
             self.http_server.shutdown()
             self.http_server.server_close()
 
-    # 'open' 또는 'close' 명령을 받아 문 제어 토픽을 발행하는 함수
+    # 'open', 'open_empty', 또는 'close' 명령을 받아 문 제어 토픽을 발행하는 함수
     def control_storage_door(self, command: str):
-        """ 사물함 문을 열거나 닫는 ROS 토픽을 발행합니다. """
+        """
+        사물함 문을 열거나 닫는 ROS 토픽을 발행합니다.
+        - 'open_empty': 빈 상태로 부드럽게 문 열기 (픽업 대기시)
+        - 'open': 상자가 있는 상태로 문 열기 (배송 완료시)
+        - 'close': 문 닫기
+        """
         msg = String()
         msg.data = command
         self.door_control_pub.publish(msg)
@@ -1133,9 +1138,11 @@ class RobotDeliveryServer(QuickRoomNav):
 
         # 문 동작 완료까지 충분한 대기 시간
         import time
-        if command == 'open':
-            self.get_logger().info("⏳ 사물함 문 열림 대기...")
-            time.sleep(1.0)  # 문 열림 완료까지 1초 대기
+        if command == 'open' or command == 'open_empty':
+            door_type = "부드럽게" if command == 'open_empty' else "일반"
+            self.get_logger().info(f"⏳ 사물함 문 열림 대기... ({door_type})")
+            wait_time = 1.5 if command == 'open' else 1.0  # 상자가 있을 때는 더 오래 대기
+            time.sleep(wait_time)
             self.get_logger().info("✅ 사물함 문 열림 완료")
         elif command == 'close':
             self.get_logger().info("⏳ 사물함 문 닫힘 대기...")

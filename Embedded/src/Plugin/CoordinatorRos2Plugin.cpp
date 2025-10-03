@@ -133,9 +133,9 @@ namespace gazebo
             floorZ_.clear();
             floorZ_.resize(1);
             floorZ_.push_back(0.00); // 1층
-            floorZ_.push_back(1.065); // 2층
-            floorZ_.push_back(2.065); // 3층
-            floorZ_.push_back(3.065); // 4층
+            floorZ_.push_back(1.063); // 2층
+            floorZ_.push_back(2.063); // 3층
+            floorZ_.push_back(3.063); // 4층
 
             // 절대 높이 캘리브레이션: absZ = liftZeroZ_ + Position(0)
             if (jLift_)

@@ -28,6 +28,7 @@ public:
     
     // 목표 각도를 현재 각도로 초기화
     this->target_angle_ = this->door_joint_->Position(0);
+    this->is_loaded_ = false; // 초기에는 빈 상태
 
     // Gazebo의 월드 업데이트 이벤트에 OnUpdate 함수를 연결
     this->update_connection_ = gazebo::event::Events::ConnectWorldUpdateBegin(
@@ -50,7 +51,12 @@ private:
   {
     if (msg->data == "open") {
       this->target_angle_ = -1.83; // 목표 각도: 열림
-      RCLCPP_INFO(this->ros_node_->get_logger(), "Command received: Open door.");
+      this->is_loaded_ = true; // 배송 중이므로 상자가 있다고 가정
+      RCLCPP_INFO(this->ros_node_->get_logger(), "Command received: Open door (with cargo).");
+    } else if (msg->data == "open_empty") {
+      this->target_angle_ = -1.83; // 목표 각도: 열림
+      this->is_loaded_ = false; // 픽업 대기 중이므로 상자가 없음
+      RCLCPP_INFO(this->ros_node_->get_logger(), "Command received: Open door (empty).");
     } else if (msg->data == "close") {
       this->target_angle_ = 0.0;   // 목표 각도: 닫힘
       RCLCPP_INFO(this->ros_node_->get_logger(), "Command received: Close door.");
@@ -62,11 +68,15 @@ private:
   {
     double current_angle = this->door_joint_->Position(0);
     double error = this->target_angle_ - current_angle;
-    
-    // 목표 각도와 현재 각도의 오차에 비례하는 속도를 '지속적으로' 설정합니다.
-    // 이렇게 하면 문이 목표 위치에서 벗어나려 할 때마다 제자리로 돌려놓는 힘이 작용하여
-    // 주행 중에도 문이 고정됩니다.
-    double velocity = error * 10.0; // 숫자를 키우면 더 강하게 고정됩니다 (P 제어기)
+
+    // 로봇이 상자를 운반 중일 때는 더 부드럽게 문을 열어 충격을 줄입니다
+    double kp = this->is_loaded_ ? 5.0 : 10.0; // 상자가 있을 때는 절반의 힘으로
+    double velocity = error * kp;
+
+    // 속도 제한을 추가하여 급격한 움직임 방지
+    double max_velocity = this->is_loaded_ ? 2.0 : 4.0; // 상자가 있을 때는 더 천천히
+    if (velocity > max_velocity) velocity = max_velocity;
+    if (velocity < -max_velocity) velocity = -max_velocity;
 
     this->door_joint_->SetVelocity(0, velocity);
   }
@@ -77,6 +87,7 @@ private:
   // Gazebo 이벤트 및 목표 각도를 저장할 변수들 추가
   gazebo::event::ConnectionPtr update_connection_;
   double target_angle_;
+  bool is_loaded_; // 로봇에 상자가 있는지 여부
 
   rclcpp::Node::SharedPtr ros_node_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr subscription_;
